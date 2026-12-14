@@ -169,8 +169,10 @@ void BlockList::rebuildIndex()
 vector<int> BlockList::find(char *index)
 {
     vector<int> ans;
-    auto it = Index.upper_bound(std::make_pair(string(index), INT_MAX));
-    int cur = (it == Index.begin()) ? headBlock : (--it)->second;
+    string k(index);
+    int cur;
+    auto it = Index.lower_bound(make_pair(k, INT_MIN));
+    cur = (it == Index.begin()) ? headBlock : (--it)->second;
     while (cur != 0)
     {
         char buf[4096] = {0};
@@ -214,7 +216,9 @@ void BlockList::insert(Record r)
     }
     else
     {
-        int cur = headBlock;
+        string k(r.index);
+        auto it = Index.lower_bound(make_pair(k, INT_MIN));
+        int cur = (it == Index.begin()) ? headBlock : (--it)->second;
         while (cur != 0)
         {
             char buf[4096] = {0};
@@ -230,6 +234,8 @@ void BlockList::insert(Record r)
                 int c = strcmp(r.index, x.index);
                 if (c < 0 || c == 0 && r.value < x.value)
                 {
+                    if (i == 0)
+                        indexDrop(buf, cur);
                     if (_count == perBlock)
                     {
                         int nb2 = splitBlock(cur);
@@ -347,7 +353,9 @@ void BlockList::freeBlock(int no)
 
 void BlockList::erase(Record r)
 {
-    int cur = headBlock;
+    string k(r.index);
+    auto it = Index.lower_bound(make_pair(k, INT_MIN));
+    int cur = (it == Index.begin()) ? headBlock : (--it)->second;
     while (cur != 0)
     {
         char buf[4096] = {0};
