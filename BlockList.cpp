@@ -30,6 +30,7 @@ BlockList::BlockList(string FN)
         memcpy(&blockCount, tmp + 12, 4);
         memcpy(&recordSize, tmp + 16, 4);
         perBlock = (4096 - 84) / recordSize;
+        rebuildIndex();
     }
 }
 
@@ -121,10 +122,55 @@ void BlockList::setRecord(int num, int kth, Record r)
     writeBlock(num, buf);
 }
 
+void BlockList::indexSet(char *buf, int page, bool pd) // pd=1的模式代表强制覆盖
+{
+    int count = 0;
+    memcpy(&count, buf + 8, sizeof(int));
+    if (count == 0)
+        return;
+    int lenth = 0;
+    memcpy(&lenth, buf + 12, sizeof(int));
+    string s = string(buf + 16, lenth);
+    int value;
+    memcpy(&value, buf + 84 + 68, sizeof(int));
+    auto it = Index.find(std::make_pair(s, value));
+    if (it == Index.end() || pd)
+    {
+        Index[std::make_pair(s, value)] = page;
+    }
+}
+
+void BlockList::indexDrop(char *buf, int page)
+{
+    int lenth = 0;
+    memcpy(&lenth, buf + 12, sizeof(int));
+    string s = string(buf + 16, lenth);
+    int value;
+    memcpy(&value, buf + 84 + 68, sizeof(int));
+
+    auto it = Index.find(std::make_pair(s, value));
+    if (it != Index.end() && (*it).second == page)
+        Index.erase(it);
+}
+
+void BlockList::rebuildIndex()
+{
+    Index.clear();
+    int cur = headBlock;
+    while (cur != 0)
+    {
+        char buf[4096] = {0};
+        readBlock(cur, buf);
+        indexSet(buf, cur, 0);
+        memcpy(&cur, buf, 4);
+    }
+}
+
 vector<int> BlockList::find(char *index)
 {
     vector<int> ans;
-    int cur = headBlock;
+    auto it = Index.upper_bound(std::make_pair(string(index), INT_MAX));
+    int cur = (it == Index.begin()) ? headBlock : (--it)->second;
     while (cur != 0)
     {
         char buf[4096] = {0};
@@ -159,9 +205,12 @@ void BlockList::insert(Record r)
         char buf[4096] = {0};
         readBlock(nb, buf);
         fillFirst(buf, r.index);
+
         writeBlock(nb, buf);
         writeinfo(nb, Count, getinfo(nb, Count) + 1);
         setRecord(nb, 0, r);
+        readBlock(nb, buf);
+        indexSet(buf, nb, 0);
     }
     else
     {
@@ -198,7 +247,11 @@ void BlockList::insert(Record r)
                     _count++;
                     memcpy(buf + 8, &_count, sizeof(int));
                     if (i == 0)
+                    {
                         fillFirst(buf, r.index);
+                        indexSet(buf, cur, true);
+                    }
+
                     writeBlock(cur, buf);
                     return;
                 }
@@ -249,6 +302,7 @@ int BlockList::splitBlock(int no)
     memcpy(nbuf, &nnext, 4);
     memcpy(nbuf + 4, &nprev, 4);
     writeBlock(nw, nbuf);
+    indexSet(nbuf, nw, 0);
     writeBlock(no, buf);
     if (tmp != 0)
         writeinfo(tmp, Prev, nw);
@@ -309,19 +363,22 @@ void BlockList::erase(Record r)
             int c = strcmp(r.index, x.index);
             if (c == 0 && r.value == x.value)
             {
+                if (i == 0)
+                    indexDrop(buf, cur);
                 memmove(buf + 84 + i * 72, buf + 84 + (i + 1) * 72, (_count - i - 1) * 72);
                 _count--;
                 memcpy(buf + 8, &_count, sizeof(int));
-                
-                if(_count==0)
+
+                if (_count == 0)
                 {
                     unlink(cur);
                     freeBlock(cur);
                     return;
                 }
-                else if(i==0)
+                else if (i == 0)
                 {
-                    fillFirst(buf,buf+84);
+                    fillFirst(buf, buf + 84);
+                    indexSet(buf, cur, true);
                 }
                 writeBlock(cur, buf);
                 return;

@@ -4,6 +4,7 @@
 #include <map>
 #include <cstring>
 #include <vector>
+#include <climits>
 #include <algorithm>
 using std::fstream;
 using std::ios;
@@ -12,6 +13,7 @@ using std::memcpy;
 using std::min;
 using std::streamoff;
 using std::string;
+using std::pair;
 using std::vector;
 class Record
 {
@@ -31,6 +33,7 @@ private:
     };
     fstream file;
     string file_name;
+    map<pair<string,int>,int>Index;
     int perBlock;
     int headBlock, tailBlock, freeHead, blockCount, recordSize;
     void initHead();
@@ -45,6 +48,9 @@ private:
     void unlink(int no);
     void freeBlock(int no);
     void setRecord(int num, int kth, Record r);
+    void indexSet(char* buf,int page,bool pd);
+    void indexDrop(char*  buf,int page);
+    void rebuildIndex();
 
 public:
     BlockList(string FN = "");
