@@ -36,7 +36,8 @@ int main()
             char index[68]={0};
             cin>>index;
             vector<int>ans=L.find(index);
-            for(auto x:ans) cout<<x<<" ";
+            if(ans.empty()) cout<<"null";
+            else for(auto x:ans) cout<<x<<" ";
             cout<<endl;
         }
     }
