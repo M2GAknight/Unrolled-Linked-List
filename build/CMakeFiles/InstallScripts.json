@@ -1,0 +1,7 @@
+{
+	"InstallScripts" : 
+	[
+		"/home/M2GA/file_get test/build/cmake_install.cmake"
+	],
+	"Parallel" : false
+}

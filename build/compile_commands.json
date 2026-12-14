@@ -1,0 +1,14 @@
+[
+{
+  "directory": "/home/M2GA/file_get test/build",
+  "command": "/usr/bin/g++   -g -std=gnu++11 -o CMakeFiles/code.dir/main.cpp.o -c \"/home/M2GA/file_get test/main.cpp\"",
+  "file": "/home/M2GA/file_get test/main.cpp",
+  "output": "CMakeFiles/code.dir/main.cpp.o"
+},
+{
+  "directory": "/home/M2GA/file_get test/build",
+  "command": "/usr/bin/g++   -g -std=gnu++11 -o CMakeFiles/code.dir/BlockList.cpp.o -c \"/home/M2GA/file_get test/BlockList.cpp\"",
+  "file": "/home/M2GA/file_get test/BlockList.cpp",
+  "output": "CMakeFiles/code.dir/BlockList.cpp.o"
+}
+]

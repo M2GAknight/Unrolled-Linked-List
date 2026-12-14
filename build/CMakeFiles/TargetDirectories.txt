@@ -1,0 +1,3 @@
+/home/M2GA/file_get test/build/CMakeFiles/code.dir
+/home/M2GA/file_get test/build/CMakeFiles/edit_cache.dir
+/home/M2GA/file_get test/build/CMakeFiles/rebuild_cache.dir

@@ -1,0 +1,1 @@
+/usr/bin/g++ -g -Wl,--dependency-file=CMakeFiles/code.dir/link.d CMakeFiles/code.dir/main.cpp.o CMakeFiles/code.dir/BlockList.cpp.o -o code

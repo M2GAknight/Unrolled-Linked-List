@@ -1,0 +1,332 @@
+#include "BlockList.h"
+
+BlockList::BlockList(string FN)
+{
+    file_name = FN;
+    file.open(file_name, ios::in | ios::out | ios::binary);
+    if (!file.is_open())
+    {
+        file.clear();
+        file.open(file_name, ios::out | ios::binary);
+        file.close();
+        file.open(file_name, ios::in | ios::out | ios::binary);
+    }
+    file.seekg(0, ios::end);
+    streamoff sz = file.tellg();
+    file.seekg(0);
+    if (sz == 0)
+    {
+        initHead();
+        perBlock = (4096 - 84) / recordSize;
+    }
+    else
+    {
+
+        char tmp[4096] = {0};
+        file.read(tmp, 4096);
+        memcpy(&headBlock, tmp + 0, 4);
+        memcpy(&tailBlock, tmp + 4, 4);
+        memcpy(&freeHead, tmp + 8, 4);
+        memcpy(&blockCount, tmp + 12, 4);
+        memcpy(&recordSize, tmp + 16, 4);
+        perBlock = (4096 - 84) / recordSize;
+    }
+}
+
+void BlockList::initHead()
+{
+    headBlock = tailBlock = freeHead = 0;
+    blockCount = 1;
+    recordSize = 72;
+    char tmp[4096] = {0};
+    memcpy(tmp + 0, &headBlock, 4);
+    memcpy(tmp + 4, &tailBlock, 4);
+    memcpy(tmp + 8, &freeHead, 4);
+    memcpy(tmp + 12, &blockCount, 4);
+    memcpy(tmp + 16, &recordSize, 4);
+    file.seekp(0);
+    file.write(tmp, 4096);
+}
+
+void BlockList::readBlock(int num, char *buf)
+{
+    file.seekg((streamoff)(num) * 4096);
+    file.read(buf, 4096);
+}
+
+void BlockList::writeBlock(int num, char *buf)
+{
+    file.seekp((streamoff)(num) * 4096);
+    file.write(buf, 4096);
+}
+
+int BlockList::getinfo(int num, field x)
+{
+    file.seekg((streamoff)num * 4096 + x);
+    int ans;
+    file.read((char *)(&ans), sizeof(int));
+    return ans;
+}
+
+void BlockList::writeinfo(int num, field x, int u)
+{
+    file.seekp((streamoff)num * 4096 + x);
+    file.write((char *)(&u), sizeof(int));
+}
+
+int BlockList::getnewBlock()
+{
+    char buf[4096] = {0};
+    int nb;
+    if (freeHead == 0)
+    {
+        nb = blockCount++;
+    }
+    else
+    {
+        nb = freeHead;
+        freeHead = getinfo(nb, Next);
+    }
+    writeBlock(nb, buf);
+    saveHead();
+    return nb;
+}
+
+void BlockList::saveHead()
+{
+    char tmp[4096] = {0};
+    memcpy(tmp + 0, &headBlock, 4);
+    memcpy(tmp + 4, &tailBlock, 4);
+    memcpy(tmp + 8, &freeHead, 4);
+    memcpy(tmp + 12, &blockCount, 4);
+    memcpy(tmp + 16, &recordSize, 4);
+    file.seekp(0);
+    file.write(tmp, 4096);
+}
+
+Record BlockList::getRecord(int num, int kth)
+{
+    char buf[4096] = {0};
+    readBlock(num, buf);
+    Record ans;
+    memcpy(&ans, buf + 84 + kth * 72, sizeof(Record));
+    return ans;
+}
+
+void BlockList::setRecord(int num, int kth, Record r)
+{
+    char buf[4096] = {0};
+    readBlock(num, buf);
+    memcpy(buf + 84 + kth * 72, &r, sizeof(Record));
+    writeBlock(num, buf);
+}
+
+vector<int> BlockList::find(char *index)
+{
+    vector<int> ans;
+    int cur = headBlock;
+    while (cur != 0)
+    {
+        char buf[4096] = {0};
+        readBlock(cur, buf);
+        int _next;
+        int _count;
+        memcpy(&_next, buf + 0, 4);
+        memcpy(&_count, buf + 8, 4);
+        for (int i = 0; i <= _count - 1; i++)
+        {
+            Record r;
+            memcpy(&r, buf + 84 + i * 72, 72);
+            int c = strcmp(r.index, index);
+            if (c > 0)
+                return ans;
+            if (c == 0)
+                ans.push_back(r.value);
+        }
+        cur = _next;
+    }
+    return ans;
+}
+
+void BlockList::insert(Record r)
+{
+    int nb;
+    if (headBlock == 0)
+    {
+        nb = getnewBlock();
+        headBlock = tailBlock = nb;
+        saveHead();
+        char buf[4096] = {0};
+        readBlock(nb, buf);
+        fillFirst(buf, r.index);
+        writeBlock(nb, buf);
+        writeinfo(nb, Count, getinfo(nb, Count) + 1);
+        setRecord(nb, 0, r);
+    }
+    else
+    {
+        int cur = headBlock;
+        while (cur != 0)
+        {
+            char buf[4096] = {0};
+            readBlock(cur, buf);
+            int _next;
+            int _count;
+            memcpy(&_next, buf + 0, 4);
+            memcpy(&_count, buf + 8, 4);
+            for (int i = 0; i <= _count - 1; i++)
+            {
+                Record x;
+                memcpy(&x, buf + 84 + i * 72, 72);
+                int c = strcmp(r.index, x.index);
+                if (c < 0 || c == 0 && r.value < x.value)
+                {
+                    if (_count == perBlock)
+                    {
+                        int nb2 = splitBlock(cur);
+                        int mid = _count / 2;
+                        if (i >= mid)
+                        {
+                            cur = nb2;
+                            i -= mid;
+                        }
+                        readBlock(cur, buf);
+                        memcpy(&_count, buf + 8, 4);
+                    }
+                    memmove(buf + 84 + (i + 1) * 72, buf + 84 + i * 72, (_count - i) * 72);
+                    memcpy(buf + 84 + i * 72, &r, 72);
+                    _count++;
+                    memcpy(buf + 8, &_count, sizeof(int));
+                    if (i == 0)
+                        fillFirst(buf, r.index);
+                    writeBlock(cur, buf);
+                    return;
+                }
+            }
+            cur = _next;
+        }
+        char buf[4096] = {0};
+        readBlock(tailBlock, buf);
+        int _count;
+        memcpy(&_count, buf + 8, 4);
+        if (_count == perBlock)
+        {
+            splitBlock(tailBlock);
+            readBlock(tailBlock, buf);
+            memcpy(&_count, buf + 8, 4);
+        }
+        memcpy(buf + 84 + _count * 72, &r, 72);
+        _count++;
+        memcpy(buf + 8, &_count, sizeof(int));
+        writeBlock(tailBlock, buf);
+        return;
+    }
+}
+
+int BlockList::splitBlock(int no)
+{
+    int nw = getnewBlock();
+    char buf[4096] = {0};
+    char nbuf[4096] = {0};
+    readBlock(no, buf);
+    int _count, _next;
+    memcpy(&_count, buf + 8, 4);
+    memcpy(&_next, buf, 4);
+    int mid = _count / 2;
+    memcpy(nbuf + 84, buf + 84 + mid * 72, (_count - mid) * 72);
+    Record r;
+    memcpy(&r, nbuf + 84, 72);
+    fillFirst(nbuf, r.index);
+    int _ncount = _count - mid;
+    int nprev = no;
+    int nnext = _next;
+    _count = mid;
+    int tmp = _next;
+    _next = nw;
+    memcpy(buf + 8, &_count, 4);
+    memcpy(buf, &_next, 4);
+    memcpy(nbuf + 8, &_ncount, 4);
+    memcpy(nbuf, &nnext, 4);
+    memcpy(nbuf + 4, &nprev, 4);
+    writeBlock(nw, nbuf);
+    writeBlock(no, buf);
+    if (tmp != 0)
+        writeinfo(tmp, Prev, nw);
+    if (no == tailBlock)
+    {
+        tailBlock = nw;
+        saveHead();
+    }
+    return nw;
+}
+
+void BlockList::fillFirst(char *buf, char *s)
+{
+    int len = strlen(s);
+    len = min(len, 68);
+    memcpy(buf + 12, &len, 4);
+    memset(buf + 16, 0, 68);
+    memcpy(buf + 16, s, len);
+}
+
+void BlockList::unlink(int no)
+{
+    int prev = getinfo(no, Prev), next = getinfo(no, Next);
+    if (prev != 0)
+    {
+        writeinfo(prev, Next, next);
+    }
+    else
+        headBlock = next;
+    if (next != 0)
+        writeinfo(next, Prev, prev);
+    else
+        tailBlock = prev;
+}
+
+void BlockList::freeBlock(int no)
+{
+    writeinfo(no, Next, freeHead);
+    freeHead = no;
+    saveHead();
+}
+
+void BlockList::erase(Record r)
+{
+    int cur = headBlock;
+    while (cur != 0)
+    {
+        char buf[4096] = {0};
+        readBlock(cur, buf);
+        int _next;
+        int _count;
+        memcpy(&_next, buf + 0, 4);
+        memcpy(&_count, buf + 8, 4);
+        for (int i = 0; i <= _count - 1; i++)
+        {
+            Record x;
+            memcpy(&x, buf + 84 + i * 72, 72);
+            int c = strcmp(r.index, x.index);
+            if (c == 0 && r.value == x.value)
+            {
+                memmove(buf + 84 + i * 72, buf + 84 + (i + 1) * 72, (_count - i - 1) * 72);
+                _count--;
+                memcpy(buf + 8, &_count, sizeof(int));
+                
+                if(_count==0)
+                {
+                    unlink(cur);
+                    freeBlock(cur);
+                    return;
+                }
+                else if(i==0)
+                {
+                    fillFirst(buf,buf+84);
+                }
+                writeBlock(cur, buf);
+                return;
+            }
+        }
+        cur = _next;
+    }
+}
